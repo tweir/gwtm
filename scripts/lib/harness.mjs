@@ -2,10 +2,11 @@
 import { chromium } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const DIST = fileURLToPath(new URL('../../dist', import.meta.url));
+/** The built extension; E2E_EXTENSION_DIR overrides it (e.g. the unzipped store package). */
+export const DIST = process.env.E2E_EXTENSION_DIR ? resolve(process.env.E2E_EXTENSION_DIR) : fileURLToPath(new URL('../../dist', import.meta.url));
 
 /**
  * Starts a browser with the extension loaded in a throwaway profile.

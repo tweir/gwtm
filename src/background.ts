@@ -12,7 +12,7 @@ async function refreshBadge(): Promise<void> {
   const count = (await chrome.tabs.query({})).length;
   await Promise.all([
     chrome.action.setBadgeText({ text: badgeText(count) }),
-    chrome.action.setTitle({ title: `GW Tab Manager - ${count} open tab${count === 1 ? '' : 's'}` }),
+    chrome.action.setTitle({ title: chrome.i18n.getMessage('badgeTitle', String(count)) }),
   ]);
 }
 
