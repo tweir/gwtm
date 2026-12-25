@@ -1,0 +1,44 @@
+# Pushing a tag such as v0.1.0 tests the extension, builds the store package
+# and attaches it to a GitHub release. Uploading the zip to Microsoft Edge
+# Add-ons is done by hand: see docs/publishing.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - name: Check that the tag matches the extension version
+        run: |
+          version="$(node -p "require('./public/manifest.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in public/manifest.json"
+            exit 1
+          fi
+      - run: npm ci
+      - name: Type-check, build and package
+        run: npm run package
+      - name: Unit tests
+        run: npm test
+      - name: Store listing text
+        run: npm run check-listing
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: npm run e2e
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/*.zip --verify-tag --generate-notes --title "GW Tab Manager ${GITHUB_REF_NAME#v}"
