@@ -1,8 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "GW Tab Manager",
+  "name": "__MSG_extName__",
   "version": "0.1.0",
-  "description": "See every open tab in a Category > Site > Tab tree. Categories are regex rules you define.",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
+  "homepage_url": "https://github.com/tweir/gwtm",
   "minimum_chrome_version": "116",
   "permissions": ["tabs", "storage"],
   "icons": {
@@ -12,7 +14,7 @@
     "128": "icons/128.png"
   },
   "action": {
-    "default_title": "GW Tab Manager",
+    "default_title": "__MSG_extName__",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/16.png",

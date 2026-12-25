@@ -18,6 +18,10 @@ Read [docs/requirements.md](docs/requirements.md) before changing behaviour and
 | e2e in installed Edge | `E2E_CHANNEL=msedge npm run e2e` |
 | Rebuild on change | `npm run dev` |
 | Regenerate icons | `npm run icons` |
+| Time the pages with 1,200 tabs (build first) | `npm run stress` |
+| Build the store zip in `release/` | `npm run package` |
+| Regenerate store images in `store/` (build first) | `npm run store-assets` |
+| Check store listing text against the limits | `npm run check-listing` |
 
 The e2e suite loads `dist/`, so it tests whatever was last built: run `npm run build` first. Its tests are one
 serial flow in a shared browser, each building on the one before, so always run the whole file (about 4 seconds);
@@ -31,13 +35,17 @@ Before reporting a change as done, run `npm run build`, `npm test` and `npm run 
 ```
 manager.html, popup.html, options.html   page entry points (Vite inputs)
 public/manifest.json, public/icons/      copied to dist/ unchanged
+public/_locales/en/messages.json         extension name, description, toolbar tooltip
 src/background.ts                        service worker: badge count only, stateless
 src/shared/                              types, site key, regex matcher, tree builder, config + storage, tab helpers, DOM helpers
 src/manager/ src/options/ src/popup/     one folder per page
 tests/                                   Vitest, pure logic only
 e2e/                                     Playwright, real browser with the built extension
-docs/                                    requirements, architecture, configuration, testing, backlog
-dist/                                    build output - never edit by hand
+scripts/                                 Node scripts: icons, stress test, store package and images (lib/ is shared)
+store/                                   store listing images - generated, never edit by hand
+PRIVACY.md                               privacy policy the store listing links to
+docs/                                    requirements, architecture, configuration, testing, backlog, publishing
+dist/, release/                          build output and store zip - never edit by hand
 ```
 
 ## Rules that are easy to break
@@ -47,14 +55,22 @@ of `config.ts` must stay free of `chrome.*` and DOM calls so Vitest can run them
 grouping or filtering behaviour there, with unit tests, not in page code.
 
 **Tab titles and URLs are untrusted text.** Build DOM with `h()` from `src/shared/dom.ts`, which sets
-`textContent`. Do not use `innerHTML` with anything derived from a tab, a category name or a pattern. The only
-`innerHTML` in the codebase is `icon()`, fed by a constant table.
+`textContent`. There is no `innerHTML` anywhere in `src/`; keep it that way. Icons are CSS masks: `icon(name)`
+creates an empty element and the shapes live in `src/shared/base.css`.
 
 **Manager page: delegated events, full re-render.** `src/manager/main.ts` has one `click`, `dblclick` and
 `keydown` listener on the tree root and finds model objects through `data-kind` / `data-cat` / `data-site` /
-`data-tab`. Do not attach listeners to individual rows; they are rebuilt on every change. `render()` skips the
-DOM update when its JSON signature is unchanged, so anything that should affect the display must be part of the
-signature.
+`data-tab`. Do not attach listeners to individual rows; they are rebuilt when their data changes.
+
+**Manager page: a block is redrawn only when its signature changes.** `updateCategory` in
+`src/manager/tree-view.ts` keeps a category header or site block whose signature is unchanged, so anything that
+should affect how a row looks must be part of that signature (the header's field list, or the site node itself).
+Rows get their action buttons lazily from `ensureActions`; do not assume the buttons exist in the DOM.
+
+**Thousands of tabs is the normal case.** `tabs.query` is slow at that size and tab events arrive in bursts, so
+never query per event: go through the coalescing `scheduleRefresh` (pages) or `refresh` (worker). Run
+`npm run stress` after changing rendering, tab event handling or closing; the budgets are in
+[docs/testing.md](docs/testing.md#stress-test).
 
 **Settings page: text edits must not re-render.** Name and pattern edits commit on `change`, which fires as
 focus leaves the field, usually because something else was clicked. Rebuilding the list then destroys the click
@@ -68,12 +84,19 @@ starter categories are returned from code so a new device does not overwrite a c
 **Focusing a tab never creates one.** `focusTab` only calls `tabs.update` and `windows.update`. This is a stated
 requirement.
 
-**Keep the worker stateless.** MV3 suspends `background.ts` at will. It recounts from `tabs.query` on every
-event rather than tracking a count.
+**Keep the worker stateless.** MV3 suspends `background.ts` at will. It recounts from `tabs.query` rather than
+tracking a count.
 
 **Build names are load-bearing.** `manifest.json` refers to `background.js`, `manager.html`, `popup.html` and
 `options.html` by name; `vite.config.ts` pins entry file names for that reason. Vite 8 calls the option
 `build.rolldownOptions`.
+
+**The version is written twice.** `version` in `package.json` and in `public/manifest.json` must match;
+`npm run package` refuses to build the zip otherwise.
+
+**Text the store shows must not name other browsers.** That covers `public/_locales/`, `PRIVACY.md` and the
+marked blocks in `docs/store-listing.md`; `npm run check-listing` enforces it. The extension's name, description
+and tooltip come from `_locales`, not from string literals.
 
 **TypeScript is strict with `noUncheckedIndexedAccess`.** Indexing an array yields `T | undefined`; handle it
 rather than casting.
@@ -86,6 +109,9 @@ rather than casting.
 - Changing any decision recorded in [docs/requirements.md](docs/requirements.md), for example listing a tab
   under every matching category, grouping by full hostname, or Undo instead of confirmation dialogs.
 - Changing the storage layout or export format in a way that old saved configs or exported files cannot load.
+- Anything that changes what the extension reads, stores or sends. `PRIVACY.md` and the store's privacy answers
+  describe the current behaviour and would have to change with it.
+- Pushing a `v*` tag. It triggers the release workflow.
 
 ## Tests
 
@@ -99,4 +125,4 @@ rather than casting.
 ## Docs
 
 When behaviour changes, update the page in `docs/` that describes it and the usage section of `README.md` in the
-same change. Limitations and unbuilt ideas go in [docs/backlog.md](docs/backlog.md).
+same change. If the interface changes, regenerate the store images and look at them. Limitations and unbuilt ideas go in [docs/backlog.md](docs/backlog.md).

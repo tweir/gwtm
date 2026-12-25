@@ -33,37 +33,39 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-// Static, trusted SVG markup (16x16, stroke = currentColor).
-const ICONS = {
-  chevron: '<path d="M6 4l4 4-4 4"/>',
-  close: '<path d="M4 4l8 8M12 4l-8 8"/>',
-  plus: '<path d="M8 3v10M3 8h10"/>',
-  tag: '<path d="M2.5 2.5h5l6 6-5 5-6-6z"/><circle cx="5.5" cy="5.5" r=".8" fill="currentColor"/>',
-  pin: '<path d="M6 2h4l-.5 4 2 2.5h-7l2-2.5zM8 8.5V14"/>',
-  audio: '<path d="M2.5 6.5v3h2.5l3 2.5v-8l-3 2.5zM10.5 6a3 3 0 010 4M12 4.5a5 5 0 010 7"/>',
-  muted: '<path d="M2.5 6.5v3h2.5l3 2.5v-8l-3 2.5zM10.5 6.5l3 3M13.5 6.5l-3 3"/>',
-  sleep: '<path d="M13 9.5A5.5 5.5 0 016.5 3a5.5 5.5 0 106.5 6.5z"/>',
-  globe: '<circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c-2 1.8-2 9.200 0 11M8 2.500c2 1.800 2 9.200 0 11"/>',
-  gear: '<circle cx="8" cy="8" r="2"/><path d="M8 1.500v2M8 12.500v2M1.500 8h2M12.500 8h2M3.400 3.400l1.400 1.400M11.200 11.200l1.400 1.400M3.400 12.600l1.400-1.400M11.200 4.800l1.400-1.400"/>',
-  grip: '<circle cx="6" cy="4" r=".9" fill="currentColor"/><circle cx="10" cy="4" r=".9" fill="currentColor"/><circle cx="6" cy="8" r=".9" fill="currentColor"/><circle cx="10" cy="8" r=".9" fill="currentColor"/><circle cx="6" cy="12" r=".9" fill="currentColor"/><circle cx="10" cy="12" r=".9" fill="currentColor"/>',
-  up: '<path d="M4 10l4-4 4 4"/>',
-  down: '<path d="M4 6l4 4 4-4"/>',
-  search: '<circle cx="7" cy="7" r="4"/><path d="M10 10l3.500 3.500"/>',
-} as const;
+const ICON_NAMES = ['chevron', 'close', 'plus', 'tag', 'pin', 'audio', 'muted', 'sleep', 'globe', 'gear', 'grip', 'up', 'down', 'search'] as const;
 
-export type IconName = keyof typeof ICONS;
+export type IconName = (typeof ICON_NAMES)[number];
 
-export function icon(name: IconName, className = ''): HTMLSpanElement {
-  const span = h('span', { class: `icon ${className}`.trim(), attrs: { 'aria-hidden': 'true' } });
-  span.innerHTML = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
-  return span;
+/**
+ * A 16px icon as a single element. The shapes live in base.css (`.i-<name>`),
+ * drawn as a mask filled with the current text colour. Pass `label` for an
+ * icon that conveys state on its own (it becomes the tooltip and accessible name).
+ */
+export function icon(name: IconName, className = '', label?: string): HTMLSpanElement {
+  return h('span', {
+    class: `icon i-${name} ${className}`.trim(),
+    title: label,
+    attrs: label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' },
+  });
 }
 
-export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: number): (...args: A) => void {
+/**
+ * Delays `fn` until calls have stopped for `ms`. With `maxWait`, a steady
+ * stream of calls still gets through at least that often.
+ */
+export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: number, maxWait?: number): (...args: A) => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let firstCall = 0;
   return (...args: A) => {
+    const now = Date.now();
+    if (!firstCall) firstCall = now;
+    const wait = maxWait === undefined ? ms : Math.min(ms, Math.max(0, firstCall + maxWait - now));
     clearTimeout(timer);
-    timer = setTimeout(() => fn(...args), ms);
+    timer = setTimeout(() => {
+      firstCall = 0;
+      fn(...args);
+    }, wait);
   };
 }
 

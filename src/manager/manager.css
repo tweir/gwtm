@@ -97,6 +97,11 @@ main {
   gap: 12px;
 }
 
+/* Off-screen site blocks are skipped for layout and paint; tree-view.ts gives each its height. */
+.site {
+  content-visibility: auto;
+}
+
 .cat {
   overflow: hidden;
   border: 1px solid var(--border);
@@ -181,10 +186,6 @@ main {
   flex: 0 1 auto;
 }
 
-.spacer {
-  flex: 1;
-}
-
 .favicon {
   flex: none;
   width: 16px;
@@ -202,21 +203,23 @@ main {
   opacity: 0.6;
 }
 
-.flags {
-  display: flex;
-  flex: none;
-  gap: 4px;
+.flag {
   color: var(--muted);
 }
 
-.flags .audible {
+.flag.audible {
   color: var(--accent);
 }
 
+/* Filled in by ensureActions() on first hover or focus; the fixed size keeps rows from shifting. */
 .actions {
   display: flex;
   flex: none;
+  justify-content: flex-end;
   gap: 2px;
+  min-width: 54px;
+  height: 26px;
+  margin-left: auto;
   opacity: 0;
 }
 

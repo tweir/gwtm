@@ -6,7 +6,7 @@ import { closeTabs, focusTab, isManagerUrl, queryAllTabs, restoreTabs } from '..
 import { buildTree, countUniqueTabs, partitionForBulkClose } from '../shared/tree';
 import type { CategoryNode, Config, TabInfo } from '../shared/types';
 import { openAddToCategoryMenu } from './add-to-category';
-import { catKey, renderTree, siteNodeKey } from './tree-view';
+import { catKey, ensureActions, renderTree, siteNodeKey } from './tree-view';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -23,11 +23,13 @@ let collapsed = new Set<string>();
 let filterCollapsed = new Set<string>();
 let filter = '';
 let tree: CategoryNode[] = [];
-let signature = '';
 /** Row position to focus after the next render (used after a close removes the focused row). */
 let pendingFocusIndex: number | undefined;
-/** Tabs reported as removed; tabs.query can still return them for a moment. */
+/** Tabs being closed or just reported as removed; tabs.query can still return them for a moment. */
 const closing = new Set<number>();
+const CLOSING_GRACE_MS = 2000;
+/** From this many tabs a close takes long enough to need a progress message. */
+const SLOW_CLOSE_COUNT = 25;
 
 const activeCollapsed = (): Set<string> => (filter ? filterCollapsed : collapsed);
 const rows = (): HTMLElement[] => [...treeEl.querySelectorAll<HTMLElement>('.row')];
@@ -35,29 +37,29 @@ const rows = (): HTMLElement[] => [...treeEl.querySelectorAll<HTMLElement>('.row
 // --- Rendering -------------------------------------------------------------
 
 function render(): void {
+  const started = performance.now();
   tree = buildTree(tabs, config, { filter });
-  const state = { collapsed: activeCollapsed(), protectPinned: config.settings.protectPinned };
-  const next = JSON.stringify([tree, [...state.collapsed].sort(), state.protectPinned]);
-  if (next === signature) return;
-  signature = next;
 
   const focusedKey = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.row')?.dataset.key;
-  renderTree(treeEl, tree, state);
+  const updated = renderTree(treeEl, tree, { collapsed: activeCollapsed(), protectPinned: config.settings.protectPinned });
 
   const shown = countUniqueTabs(tree);
   summaryEl.textContent = filter ? `${shown} of ${plural(tabs.length, 'tab')}` : plural(tabs.length, 'tab');
   emptyEl.hidden = tree.length > 0;
   emptyEl.textContent = filter ? `No open tabs match “${filter}”.` : 'No other tabs are open.';
 
-  const all = rows();
-  const target =
-    pendingFocusIndex !== undefined
-      ? all[Math.min(pendingFocusIndex, all.length - 1)]
-      : focusedKey
-        ? all.find((r) => r.dataset.key === focusedKey)
-        : undefined;
-  pendingFocusIndex = undefined;
-  target?.focus({ preventScroll: true });
+  // Keep keyboard focus on the same row, or after a close on the row that took its place.
+  if (pendingFocusIndex !== undefined) {
+    const all = rows();
+    all[Math.min(pendingFocusIndex, all.length - 1)]?.focus({ preventScroll: true });
+    pendingFocusIndex = undefined;
+  } else if (focusedKey && !document.activeElement?.closest('.row')) {
+    treeEl.querySelector<HTMLElement>(`.row[data-key="${CSS.escape(focusedKey)}"]`)?.focus({ preventScroll: true });
+  }
+
+  // Only the latest timing is kept; scripts/stress.mjs reads it.
+  performance.clearMeasures('gwtm:render');
+  performance.measure('gwtm:render', { start: started, end: performance.now(), detail: { updated, tabs: tabs.length } });
 }
 
 async function refreshTabs(): Promise<void> {
@@ -65,7 +67,8 @@ async function refreshTabs(): Promise<void> {
   render();
 }
 
-const scheduleRefresh = debounce(() => void refreshTabs(), 100);
+// Reading every tab is slow with thousands open, so bursts of events are coalesced.
+const scheduleRefresh = debounce(() => void refreshTabs(), 100, 1000);
 
 const persistCollapsed = debounce(() => {
   // Drop keys for nodes that no longer exist so the stored set cannot grow forever.
@@ -124,8 +127,23 @@ async function closeRow(row: HTMLElement): Promise<void> {
   }
   if (row.contains(document.activeElement)) pendingFocusIndex = rows().indexOf(row);
 
+  // The browser needs several seconds to close hundreds of tabs, so the tree
+  // drops them at once and a toast says the close is under way.
+  for (const t of close) closing.add(t.id);
+  tabs = tabs.filter((t) => !closing.has(t.id));
+  render();
+  if (close.length >= SLOW_CLOSE_COUNT) toast(`Closing ${plural(close.length, 'tab')}…`, { duration: 120_000 });
+
   const snapshot = await closeTabs(close);
-  if (snapshot.length === 0) return;
+  // Anything that could not be closed shows up again on the next refresh.
+  setTimeout(() => {
+    for (const t of close) closing.delete(t.id);
+    scheduleRefresh();
+  }, CLOSING_GRACE_MS);
+  if (snapshot.length === 0) {
+    if (close.length >= SLOW_CLOSE_COUNT) toast('Those tabs were already closed.', { duration: 4000 });
+    return;
+  }
   const keptNote = kept.length > 0 ? ` · ${plural(kept.length, 'pinned tab')} kept` : '';
   toast(`Closed ${plural(snapshot.length, 'tab')}${keptNote}`, {
     actionLabel: 'Undo',
@@ -182,6 +200,14 @@ treeEl.addEventListener('click', (e) => {
   }
   if (row.dataset.kind !== 'tab') toggleRow(row);
 });
+
+// Action buttons are created when a row is first pointed at or focused.
+const prepareRow = (e: Event): void => {
+  const row = (e.target as HTMLElement).closest<HTMLElement>('.row');
+  if (row) ensureActions(row, tabsUnderRow(row), config.settings.protectPinned);
+};
+treeEl.addEventListener('pointerover', prepareRow);
+treeEl.addEventListener('focusin', prepareRow);
 
 treeEl.addEventListener('dblclick', (e) => {
   const target = e.target as HTMLElement;
@@ -321,7 +347,7 @@ async function init(): Promise<void> {
   chrome.tabs.onDetached.addListener(scheduleRefresh);
   chrome.tabs.onRemoved.addListener((tabId) => {
     closing.add(tabId);
-    setTimeout(() => closing.delete(tabId), 2000);
+    setTimeout(() => closing.delete(tabId), CLOSING_GRACE_MS);
     scheduleRefresh();
   });
 

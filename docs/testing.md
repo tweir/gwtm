@@ -55,6 +55,44 @@ app, where the default browser download location under `%LOCALAPPDATA%` is not e
 inside the project instead by setting `PLAYWRIGHT_BROWSERS_PATH=0` for both the install and the test command, or
 use `E2E_CHANNEL=msedge`.
 
+To run the suite against another copy of the extension, such as the unzipped store package, set
+`E2E_EXTENSION_DIR` to that folder.
+
+## Stress test
+
+`npm run stress` (after `npm run build`) opens 1,200 sleeping tabs across 40 sites and five categories, then
+times the pages. `npm run stress -- 3000` uses another count. It exits with an error if opening a page takes more
+than 500 ms or an interaction takes more than 100 ms. It is not part of CI: it takes a minute or more and its
+timings depend on the machine.
+
+Measured on 2026-12-24 in Edge on the development machine, in milliseconds:
+
+| Measurement | 1,200 tabs | 3,000 tabs |
+|---|---:|---:|
+| Manager: open page to first painted tree | 191 | 475 |
+| Manager: first render, script only | 36 | 75 |
+| Filter keystroke, narrowing | 9 | 14 |
+| Filter cleared, full tree again | 30 | 69 |
+| Collapse a site / expand a site | 10 / 12 | 16 / 15 |
+| Collapse all / expand all | 12 / 27 | 11 / 68 |
+| Re-render after one tab changes, script only | 8 | 12 |
+| Tab event with no visible change, script only | 4 | 9 |
+| Close a quarter of all tabs: click to updated tree | 12 | 24 |
+| Settings: open page | 151 | 360 |
+| Settings: pattern tester keystroke | 15 | 15 |
+| Popup: open | 138 | 742 |
+
+The popup at 3,000 tabs is the one measurement over budget. Most of that time is the browser answering
+`tabs.query`.
+
+Closing is measured to the moment the tree has updated, because the rest is the browser's own work: closing 300
+of 1,200 tabs took about 5 seconds, and 750 of 3,000 about 50 seconds, under test automation. Calling
+`tabs.remove` for 300 tabs with no extension page open took 4.3 seconds, so the extension adds little to that.
+
+Before the rendering was reworked, the same test at 1,200 tabs measured 1,117 ms to open the manager, 554 ms to
+collapse one site and 634 ms to clear the filter, and the page froze for about 15 seconds when 300 tabs were
+closed.
+
 ## Not covered by any test
 
 These work by inspection of the code but have not been exercised automatically. Check them by hand after changes
@@ -69,6 +107,10 @@ in the relevant area.
 - Favicon loading and the fallback icon
 - The audio, muted and sleeping indicators (pinned is tested)
 - InPrivate windows
+- The "Closing…" message shown for large closes (the stress test reads it, the e2e suite does not)
+- The store images in `store/`: `npm run store-assets` checks their pixel sizes, but look at them after changing
+  the interface
+- The GitHub Actions workflows, until they have run once on GitHub
 
 ## Manual check in Edge
 
