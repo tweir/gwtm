@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Edge extension: all open tabs in a Category > Site > Tab tree, grouped by URL regex rules.",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite build --watch",

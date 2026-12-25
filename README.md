@@ -93,3 +93,7 @@ More detail lives in [`docs/`](docs/README.md):
 - [Configuration reference](docs/configuration.md) – pattern syntax, site grouping, JSON format, storage
 - [Testing](docs/testing.md) – what the test suites cover and how to run them
 - [Limitations and ideas](docs/backlog.md)
+
+## License
+
+[MIT](LICENSE)
