@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tab Manager</title>
+    <link rel="icon" href="/icons/32.png" />
+    <link rel="stylesheet" href="/src/manager/manager.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="bar-inner">
+        <h1 class="brand"><img src="/icons/48.png" alt="" width="24" height="24" />Tab Manager</h1>
+        <span id="summary" class="summary" aria-live="polite"></span>
+        <label class="search">
+          <span class="search-icon" id="search-icon"></span>
+          <input id="filter" type="search" placeholder="Filter by title or address" aria-label="Filter tabs" autocomplete="off" spellcheck="false" />
+          <kbd title="Press / to focus the filter">/</kbd>
+        </label>
+        <div class="bar-actions">
+          <button id="expand-all" class="btn" type="button">Expand all</button>
+          <button id="collapse-all" class="btn" type="button">Collapse all</button>
+          <button id="open-settings" class="btn" type="button">Settings</button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <div id="tree" class="tree" role="tree" aria-label="Open tabs by category"></div>
+      <p id="empty" class="empty" hidden></p>
+      <p class="hint">Double-click a tab (or press Enter) to switch to it. With a row selected: Delete closes it, C adds its site to a category, arrow keys move.</p>
+    </main>
+    <script type="module" src="/src/manager/main.ts"></script>
+  </body>
+</html>

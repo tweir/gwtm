@@ -1,0 +1,22 @@
+{
+  "name": "gw-tab-manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Edge extension: all open tabs in a Category > Site > Tab tree, grouped by URL regex rules.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/chrome": "^0.3.10",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

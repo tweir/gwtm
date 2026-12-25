@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tab Manager settings</title>
+    <link rel="icon" href="/icons/32.png" />
+    <link rel="stylesheet" href="/src/options/options.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="bar-inner">
+        <h1 class="brand"><img src="/icons/48.png" alt="" width="24" height="24" />Tab Manager settings</h1>
+        <button id="open-manager" class="btn" type="button">Open tab manager</button>
+      </div>
+    </header>
+    <div class="layout">
+      <main>
+        <section>
+          <h2>Categories</h2>
+          <p class="sub">
+            A tab is listed under every category that has a pattern matching its address; tabs matching nothing go to
+            Uncategorized. Patterns are JavaScript regular expressions, case-insensitive, matched anywhere in the full URL.
+          </p>
+          <div id="categories" class="categories"></div>
+          <form id="add-category" class="add-category">
+            <input id="new-category-name" type="text" placeholder="New category name" aria-label="New category name" maxlength="40" autocomplete="off" />
+            <button class="btn primary" type="submit">Add category</button>
+          </form>
+        </section>
+
+        <section>
+          <h2>Closing tabs</h2>
+          <label class="check">
+            <input id="protect-pinned" type="checkbox" />
+            <span>Skip pinned tabs when closing a category or site<small>A pinned tab's own close button still closes it.</small></span>
+          </label>
+        </section>
+
+        <section>
+          <h2>Backup</h2>
+          <div class="buttons">
+            <button id="export" class="btn" type="button">Export JSON</button>
+            <button id="import" class="btn" type="button">Import JSON…</button>
+            <input id="import-file" type="file" accept="application/json,.json" hidden />
+          </div>
+          <p id="storage-note" class="sub"></p>
+        </section>
+      </main>
+
+      <aside id="tester" class="tester" aria-live="polite">
+        <h2>Pattern tester</h2>
+        <div id="tester-body" class="tester-body">
+          <p class="sub">Click into any pattern to see which of your open tabs it matches as you type.</p>
+        </div>
+      </aside>
+    </div>
+
+    <dialog id="import-dialog" class="dialog">
+      <form method="dialog">
+        <h2>Import configuration</h2>
+        <div id="import-preview"></div>
+        <div class="dialog-buttons">
+          <button class="btn" value="cancel" type="submit">Cancel</button>
+          <button id="import-confirm" class="btn primary" value="confirm" type="submit">Replace my categories</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/options/main.ts"></script>
+  </body>
+</html>

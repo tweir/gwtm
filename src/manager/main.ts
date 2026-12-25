@@ -1,0 +1,342 @@
+import { configsEqual, loadCollapsed, loadConfig, onConfigChanged, saveCollapsed, saveConfig } from '../shared/config';
+import { debounce, icon, plural, toast } from '../shared/dom';
+import { closeMenu } from '../shared/menu';
+import { siteKey } from '../shared/site';
+import { closeTabs, focusTab, isManagerUrl, queryAllTabs, restoreTabs } from '../shared/tabs';
+import { buildTree, countUniqueTabs, partitionForBulkClose } from '../shared/tree';
+import type { CategoryNode, Config, TabInfo } from '../shared/types';
+import { openAddToCategoryMenu } from './add-to-category';
+import { catKey, renderTree, siteNodeKey } from './tree-view';
+
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+const treeEl = $('tree');
+const emptyEl = $('empty');
+const summaryEl = $('summary');
+const filterEl = $<HTMLInputElement>('filter');
+
+let tabs: TabInfo[] = [];
+let config: Config;
+/** Collapsed node keys, persisted per device. */
+let collapsed = new Set<string>();
+/** Collapsed node keys while a filter is active (everything starts expanded, nothing is persisted). */
+let filterCollapsed = new Set<string>();
+let filter = '';
+let tree: CategoryNode[] = [];
+let signature = '';
+/** Row position to focus after the next render (used after a close removes the focused row). */
+let pendingFocusIndex: number | undefined;
+/** Tabs reported as removed; tabs.query can still return them for a moment. */
+const closing = new Set<number>();
+
+const activeCollapsed = (): Set<string> => (filter ? filterCollapsed : collapsed);
+const rows = (): HTMLElement[] => [...treeEl.querySelectorAll<HTMLElement>('.row')];
+
+// --- Rendering -------------------------------------------------------------
+
+function render(): void {
+  tree = buildTree(tabs, config, { filter });
+  const state = { collapsed: activeCollapsed(), protectPinned: config.settings.protectPinned };
+  const next = JSON.stringify([tree, [...state.collapsed].sort(), state.protectPinned]);
+  if (next === signature) return;
+  signature = next;
+
+  const focusedKey = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.row')?.dataset.key;
+  renderTree(treeEl, tree, state);
+
+  const shown = countUniqueTabs(tree);
+  summaryEl.textContent = filter ? `${shown} of ${plural(tabs.length, 'tab')}` : plural(tabs.length, 'tab');
+  emptyEl.hidden = tree.length > 0;
+  emptyEl.textContent = filter ? `No open tabs match “${filter}”.` : 'No other tabs are open.';
+
+  const all = rows();
+  const target =
+    pendingFocusIndex !== undefined
+      ? all[Math.min(pendingFocusIndex, all.length - 1)]
+      : focusedKey
+        ? all.find((r) => r.dataset.key === focusedKey)
+        : undefined;
+  pendingFocusIndex = undefined;
+  target?.focus({ preventScroll: true });
+}
+
+async function refreshTabs(): Promise<void> {
+  tabs = (await queryAllTabs()).filter((t) => !isManagerUrl(t.url) && !closing.has(t.id));
+  render();
+}
+
+const scheduleRefresh = debounce(() => void refreshTabs(), 100);
+
+const persistCollapsed = debounce(() => {
+  // Drop keys for nodes that no longer exist so the stored set cannot grow forever.
+  const valid = new Set<string>(config.categories.map((c) => catKey(c.id)));
+  for (const cat of buildTree(tabs, config)) {
+    valid.add(catKey(cat.id));
+    for (const site of cat.sites) valid.add(siteNodeKey(cat.id, site.key));
+  }
+  collapsed = new Set([...collapsed].filter((k) => valid.has(k)));
+  void saveCollapsed(collapsed);
+}, 400);
+
+function setCollapsed(key: string, value: boolean): void {
+  const set = activeCollapsed();
+  if (value === set.has(key)) return;
+  if (value) set.add(key);
+  else set.delete(key);
+  if (!filter) persistCollapsed();
+  render();
+}
+
+// --- Lookups from DOM rows back to the model -------------------------------
+
+function tabsUnderRow(row: HTMLElement): TabInfo[] {
+  const cat = tree.find((c) => c.id === row.dataset.cat);
+  if (!cat) return [];
+  switch (row.dataset.kind) {
+    case 'cat':
+      return cat.sites.flatMap((s) => s.tabs);
+    case 'site':
+      return cat.sites.find((s) => s.key === row.dataset.site)?.tabs ?? [];
+    default: {
+      const id = Number(row.dataset.tab);
+      const tab = tabs.find((t) => t.id === id);
+      return tab ? [tab] : [];
+    }
+  }
+}
+
+function rowLabel(row: HTMLElement): string {
+  if (row.dataset.kind === 'site') return row.dataset.site ?? '';
+  return tree.find((c) => c.id === row.dataset.cat)?.name ?? '';
+}
+
+// --- Actions ---------------------------------------------------------------
+
+async function closeRow(row: HTMLElement): Promise<void> {
+  const scoped = tabsUnderRow(row);
+  const bulk = row.dataset.kind !== 'tab';
+  const { close, kept } = bulk ? partitionForBulkClose(scoped, config.settings.protectPinned) : { close: scoped, kept: [] };
+  if (close.length === 0) {
+    if (kept.length > 0) {
+      toast(`Nothing closed: ${kept.length === 1 ? 'the tab' : `all ${kept.length} tabs`} in ${rowLabel(row)} ${kept.length === 1 ? 'is' : 'are'} pinned.`, { duration: 5000 });
+    }
+    return;
+  }
+  if (row.contains(document.activeElement)) pendingFocusIndex = rows().indexOf(row);
+
+  const snapshot = await closeTabs(close);
+  if (snapshot.length === 0) return;
+  const keptNote = kept.length > 0 ? ` · ${plural(kept.length, 'pinned tab')} kept` : '';
+  toast(`Closed ${plural(snapshot.length, 'tab')}${keptNote}`, {
+    actionLabel: 'Undo',
+    onAction: async () => {
+      const restored = await restoreTabs(snapshot);
+      toast(restored === snapshot.length ? `Restored ${plural(restored, 'tab')}` : `Restored ${restored} of ${plural(snapshot.length, 'tab')}`, { duration: 4000 });
+    },
+  });
+}
+
+async function activateRow(row: HTMLElement): Promise<void> {
+  const [tab] = tabsUnderRow(row);
+  if (!tab) return;
+  try {
+    await focusTab(tab);
+  } catch {
+    toast('That tab is no longer open.', { duration: 4000 });
+    scheduleRefresh();
+  }
+}
+
+function addRowToCategory(row: HTMLElement, anchor: HTMLElement): void {
+  const site = row.dataset.kind === 'site' ? row.dataset.site : siteKey(tabsUnderRow(row)[0]?.url ?? '');
+  if (!site) return;
+  openAddToCategoryMenu(anchor, site, config, ({ config: next, message }) => {
+    const previous = config;
+    void applyConfig(next);
+    toast(message, { actionLabel: 'Undo', onAction: () => applyConfig(previous) });
+  });
+}
+
+async function applyConfig(next: Config): Promise<void> {
+  config = next;
+  render();
+  await saveConfig(next);
+}
+
+function toggleRow(row: HTMLElement): void {
+  const key = row.dataset.key;
+  if (key) setCollapsed(key, !activeCollapsed().has(key));
+}
+
+// --- Tree events (delegated) -----------------------------------------------
+
+treeEl.addEventListener('click', (e) => {
+  const target = e.target as HTMLElement;
+  const row = target.closest<HTMLElement>('.row');
+  if (!row) return;
+  const button = target.closest<HTMLButtonElement>('button[data-action]');
+  if (button) {
+    if (button.dataset.action === 'close') void closeRow(row);
+    else addRowToCategory(row, button);
+    return;
+  }
+  if (row.dataset.kind !== 'tab') toggleRow(row);
+});
+
+treeEl.addEventListener('dblclick', (e) => {
+  const target = e.target as HTMLElement;
+  if (target.closest('button')) return;
+  const row = target.closest<HTMLElement>('.row[data-kind="tab"]');
+  if (row) void activateRow(row);
+});
+
+treeEl.addEventListener('keydown', (e) => {
+  const row = e.target as HTMLElement;
+  if (!row.classList.contains('row') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const isTab = row.dataset.kind === 'tab';
+  const expanded = row.getAttribute('aria-expanded') === 'true';
+  const all = rows();
+  const i = all.indexOf(row);
+  const level = Number(row.getAttribute('aria-level'));
+
+  switch (e.key) {
+    case 'Enter':
+      if (isTab) void activateRow(row);
+      else toggleRow(row);
+      break;
+    case ' ':
+      if (!isTab) toggleRow(row);
+      break;
+    case 'Delete':
+      void closeRow(row);
+      break;
+    case 'c': {
+      const add = row.querySelector<HTMLElement>('button[data-action="add"]');
+      if (!add) return;
+      addRowToCategory(row, add);
+      break;
+    }
+    case 'ArrowDown':
+      all[i + 1]?.focus();
+      break;
+    case 'ArrowUp':
+      all[i - 1]?.focus();
+      break;
+    case 'Home':
+      all[0]?.focus();
+      break;
+    case 'End':
+      all.at(-1)?.focus();
+      break;
+    case 'ArrowRight':
+      if (isTab) return;
+      if (expanded) all[i + 1]?.focus();
+      else toggleRow(row);
+      break;
+    case 'ArrowLeft':
+      if (!isTab && expanded) toggleRow(row);
+      else {
+        all
+          .slice(0, i)
+          .reverse()
+          .find((r) => Number(r.getAttribute('aria-level')) < level)
+          ?.focus();
+      }
+      break;
+    default:
+      return;
+  }
+  e.preventDefault();
+});
+
+// --- Toolbar ---------------------------------------------------------------
+
+$('search-icon').append(icon('search'));
+
+filterEl.addEventListener('input', () => {
+  filter = filterEl.value.trim();
+  filterCollapsed = new Set();
+  render();
+});
+
+document.addEventListener('keydown', (e) => {
+  const typing = e.target instanceof HTMLInputElement;
+  if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    filterEl.focus();
+    filterEl.select();
+  } else if (e.key === 'Escape' && e.target === filterEl && filterEl.value) {
+    e.preventDefault();
+    filterEl.value = '';
+    filterEl.dispatchEvent(new Event('input'));
+  }
+});
+
+$('expand-all').addEventListener('click', () => {
+  activeCollapsed().clear();
+  if (!filter) persistCollapsed();
+  render();
+});
+
+$('collapse-all').addEventListener('click', () => {
+  const set = activeCollapsed();
+  for (const cat of tree) set.add(catKey(cat.id));
+  if (!filter) persistCollapsed();
+  render();
+});
+
+$('open-settings').addEventListener('click', () => void chrome.runtime.openOptionsPage());
+
+// --- Reveal a category requested by the popup (#cat=<id>) ------------------
+
+function revealFromHash(): void {
+  const id = new URLSearchParams(location.hash.slice(1)).get('cat');
+  if (!id) return;
+  if (filter) {
+    filterEl.value = '';
+    filter = '';
+  }
+  collapsed.delete(catKey(id));
+  render();
+  const el = [...treeEl.querySelectorAll<HTMLElement>('.cat')].find((c) => c.dataset.cat === id);
+  if (!el) return;
+  el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+  el.querySelector<HTMLElement>('.row')?.focus({ preventScroll: true });
+}
+
+// --- Startup ---------------------------------------------------------------
+
+async function init(): Promise<void> {
+  [config, collapsed] = await Promise.all([loadConfig(), loadCollapsed()]);
+  await refreshTabs();
+
+  chrome.tabs.onCreated.addListener(scheduleRefresh);
+  chrome.tabs.onUpdated.addListener(scheduleRefresh);
+  chrome.tabs.onMoved.addListener(scheduleRefresh);
+  chrome.tabs.onReplaced.addListener(scheduleRefresh);
+  chrome.tabs.onAttached.addListener(scheduleRefresh);
+  chrome.tabs.onDetached.addListener(scheduleRefresh);
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    closing.add(tabId);
+    setTimeout(() => closing.delete(tabId), 2000);
+    scheduleRefresh();
+  });
+
+  onConfigChanged(
+    debounce(async () => {
+      const stored = await loadConfig();
+      if (configsEqual(stored, config)) return;
+      config = stored;
+      closeMenu();
+      render();
+    }, 150),
+  );
+
+  window.addEventListener('hashchange', revealFromHash);
+  revealFromHash();
+}
+
+void init();
