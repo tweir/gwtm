@@ -35,7 +35,9 @@ Two choices cannot easily be undone:
    ```
 
    `npm run package` builds `dist/` and writes `release/gw-tab-manager-<version>.zip`. It stops if the two
-   versions differ or if a file named in the manifest is missing.
+   versions differ or if a file named in the manifest is missing. The zip attached to a
+   [GitHub release](#github-releases) is the same package, already tested, with a build number added to the
+   version; either can be submitted.
 4. Optional but worthwhile: test the zip itself rather than `dist/`. Unzip it to a folder and run the
    end-to-end suite against that folder (PowerShell):
 
@@ -71,13 +73,37 @@ submit again.
 3. Change **Availability › Visibility** to **Public** and publish again. This is a listing change and goes
    through certification once more.
 
+## GitHub releases
+
+Every push to `main` — in practice, every merged pull request — produces a GitHub release. Nothing is tagged by
+hand. The `CI` workflow (`.github/workflows/ci.yml`):
+
+1. Builds `dist/` and packages it with a build number, the workflow's run number, as a fourth version part.
+   With `0.1.0` in the repository and run 37, the zip is `gw-tab-manager-0.1.0.37.zip` and the `manifest.json`
+   inside it says `0.1.0.37`. The files in the repository are not changed.
+2. Runs the unit tests and the listing check, then unzips the package and runs the end-to-end suite against
+   that copy, so what is tested is what is released.
+3. On `main` only, creates the tag `v0.1.0.37` on the merged commit and a release of the same name, with the zip
+   attached and notes generated from the pull requests merged since the release before.
+
+Pull requests go through steps 1 and 2 only. Run numbers are shared between pull request runs and `main` runs,
+so the build numbers of consecutive releases rise but are not consecutive.
+
+The first three parts are yours to raise, in both `package.json` and `public/manifest.json`, when a change
+deserves it. They must stay at three parts, to leave room for the build number, and a version part cannot exceed
+65535. Every release has a higher version than the one before either way, which is what the store requires of an
+update.
+
+To try the same thing locally (PowerShell): `$env:BUILD_NUMBER = '37'; npm run package`.
+
 ## Shipping an update
 
-1. Raise the version in both `package.json` and `public/manifest.json`, and commit.
-2. Tag the commit `v<version>` and push the tag. The release workflow checks that the tag matches the manifest,
-   runs the tests, builds the zip and attaches it to a GitHub release.
-3. In Partner Center open the extension, choose **Update**, replace the package with the new zip, adjust the
+1. Merge the change to `main` and wait for the `CI` workflow to finish.
+2. Download the zip from the newest [release](https://github.com/tweir/gwtm/releases).
+3. In Partner Center open the extension, choose **Update**, replace the package with that zip, adjust the
    listing if needed, and publish.
 
-Uploading to the store is done by hand. Partner Center has an API that could do it from the release workflow;
-see [backlog.md](backlog.md).
+Not every release has to go to the store; skip as many as you like.
+
+Uploading to the store is done by hand. Partner Center has an API that could do it from the workflow; see
+[backlog.md](backlog.md).

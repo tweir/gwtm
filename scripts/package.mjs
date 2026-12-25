@@ -5,8 +5,13 @@
 // Run through `npm run package`, which builds first. The zip is written by
 // hand (no dependency) with fixed timestamps, so the same dist/ always
 // produces byte-identical output.
+//
+// CI sets BUILD_NUMBER. It becomes a fourth version part, 0.1.0 -> 0.1.0.37,
+// in the zip's name and in the manifest.json inside the zip, so every build
+// released from main has its own, higher version. dist/ itself is not
+// changed. Under GitHub Actions the version is also written as a step output.
 import { crc32, deflateRawSync } from 'node:zlib';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,9 +31,11 @@ function listFiles(dir, prefix = '') {
 }
 
 // --- Checks ----------------------------------------------------------------
+let manifestText;
 let manifest;
 try {
-  manifest = JSON.parse(readFileSync(join(DIST, 'manifest.json'), 'utf8'));
+  manifestText = readFileSync(join(DIST, 'manifest.json'), 'utf8');
+  manifest = JSON.parse(manifestText);
 } catch {
   fail('dist/manifest.json not found - run `npm run build` first');
 }
@@ -51,6 +58,25 @@ for (const path of referenced) if (!files.includes(path)) fail(`manifest refers 
 const stray = files.filter((f) => f.endsWith('.map') || f.startsWith('.'));
 if (stray.length > 0) fail(`unexpected files in dist/: ${stray.join(', ')}`);
 
+// --- Build number ----------------------------------------------------------
+// A version is up to four integers, each 0-65535, with no leading zeros.
+const build = process.env.BUILD_NUMBER ?? '';
+let version = manifest.version;
+let stampedManifest = null;
+if (build !== '') {
+  if (!/^\d+$/.test(build) || Number(build) > 65535) fail(`BUILD_NUMBER "${build}" is not an integer from 0 to 65535`);
+  if (manifest.version.split('.').length > 3) {
+    fail(`version ${manifest.version} already has four parts, so there is no room for a build number`);
+  }
+  version = `${manifest.version}.${Number(build)}`;
+  // Replace the text rather than re-serialising, so the file keeps its formatting.
+  const versionField = /("version"\s*:\s*")[^"]*(")/g;
+  if ((manifestText.match(versionField) ?? []).length !== 1) fail('expected exactly one "version" field in dist/manifest.json');
+  const stamped = manifestText.replace(versionField, `$1${version}$2`);
+  if (JSON.parse(stamped).version !== version) fail('could not write the build number into manifest.json');
+  stampedManifest = Buffer.from(stamped, 'utf8');
+}
+
 // --- Zip -------------------------------------------------------------------
 const DOS_TIME = 0;
 const DOS_DATE = (0 << 9) | (1 << 5) | 1; // 1980-01-01
@@ -60,7 +86,7 @@ const local = [];
 const central = [];
 let offset = 0;
 for (const name of files) {
-  const data = readFileSync(join(DIST, name));
+  const data = name === 'manifest.json' && stampedManifest ? stampedManifest : readFileSync(join(DIST, name));
   const deflated = deflateRawSync(data, { level: 9 });
   const stored = deflated.length >= data.length;
   const body = stored ? data : deflated;
@@ -107,10 +133,11 @@ end.writeUInt32LE(centralBytes.length, 12);
 end.writeUInt32LE(offset, 16);
 
 mkdirSync(OUT_DIR, { recursive: true });
-const outFile = join(OUT_DIR, `${pkg.name}-${manifest.version}.zip`);
+const outFile = join(OUT_DIR, `${pkg.name}-${version}.zip`);
 const zip = Buffer.concat([...local, centralBytes, end]);
 writeFileSync(outFile, zip);
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
 
 console.log(`${files.length} files, ${(zip.length / 1024).toFixed(1)} KB`);
 for (const f of files) console.log(`  ${f}`);
-console.log(`\nwrote release/${pkg.name}-${manifest.version}.zip`);
+console.log(`\nwrote release/${pkg.name}-${version}.zip`);

@@ -71,7 +71,7 @@ After changing code, run `npm run build` again and press **Reload** on the exten
 | `npm run e2e` | End-to-end test: loads `dist/` into Chromium and drives the real pages (needs `npm run build` and, once, `npx playwright install chromium`). Set `E2E_CHANNEL=msedge` to run it in the installed Edge instead. |
 | `npm run icons` | Regenerate `public/icons/*.png` |
 | `npm run stress` | Time the pages with 1,200 sleeping tabs (`npm run stress -- 3000` for another count) |
-| `npm run package` | Build and write `release/gw-tab-manager-<version>.zip` for the store |
+| `npm run package` | Build and write `release/gw-tab-manager-<version>.zip` for the store. CI runs this on every push to `main` and publishes the zip as a [GitHub release](docs/publishing.md#github-releases). |
 | `npm run store-assets` | Regenerate the store listing images in `store/` |
 | `npm run check-listing` | Check the store listing text against the store's limits |
 
