@@ -12,6 +12,7 @@
     "e2e": "playwright test",
     "icons": "node scripts/make-icons.mjs",
     "stress": "node scripts/stress.mjs",
+    "store-assets": "node scripts/make-store-assets.mjs",
     "package": "npm run build && node scripts/package.mjs"
   },
   "devDependencies": {

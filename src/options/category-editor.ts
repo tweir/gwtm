@@ -82,7 +82,7 @@ export function categoryCard(category: Category, position: { first: boolean; las
         { class: 'pattern new' },
         h('input', {
           class: 'pattern-input new-pattern',
-          attrs: { type: 'text', placeholder: 'Add a pattern, e.g. ^https?://github\\.com/', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'New pattern' },
+          attrs: { type: 'text', placeholder: 'Add a pattern, e.g. ^https?://example\\.com/', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'New pattern' },
         }),
         h('button', { class: 'btn', text: 'Add', dataset: { action: 'add-pattern' }, attrs: { type: 'button' } }),
       ),
