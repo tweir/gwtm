@@ -46,15 +46,32 @@ export interface ClosedTab {
   pinned: boolean;
 }
 
-/** Closes the given tabs and returns a snapshot of the ones that were actually closed. */
+const openTabIds = async (): Promise<Set<number | undefined>> => new Set((await chrome.tabs.query({})).map((t) => t.id));
+
+/**
+ * Closes the given tabs and returns a snapshot of the ones this call closed.
+ * The whole batch goes to the browser in one request, which matters when a
+ * category holds hundreds of tabs. Tabs that have already gone are left out;
+ * if the request still fails part-way, whatever is left is closed one by one.
+ */
 export async function closeTabs(tabs: readonly TabInfo[]): Promise<ClosedTab[]> {
-  const results = await Promise.allSettled(tabs.map((t) => chrome.tabs.remove(t.id)));
-  const closed: ClosedTab[] = [];
-  results.forEach((r, i) => {
-    const t = tabs[i]!;
-    if (r.status === 'fulfilled') closed.push({ url: t.url, windowId: t.windowId, index: t.index, pinned: t.pinned });
-  });
-  return closed;
+  if (tabs.length === 0) return [];
+  const before = await openTabIds();
+  const targets = tabs.filter((t) => before.has(t.id));
+  if (targets.length === 0) return [];
+
+  let survivors = new Set<number>();
+  try {
+    await chrome.tabs.remove(targets.map((t) => t.id));
+  } catch {
+    const now = await openTabIds();
+    const left = targets.filter((t) => now.has(t.id));
+    const results = await Promise.allSettled(left.map((t) => chrome.tabs.remove(t.id)));
+    survivors = new Set(left.filter((_, i) => results[i]!.status === 'rejected').map((t) => t.id));
+  }
+  return targets
+    .filter((t) => !survivors.has(t.id))
+    .map((t) => ({ url: t.url, windowId: t.windowId, index: t.index, pinned: t.pinned }));
 }
 
 /**

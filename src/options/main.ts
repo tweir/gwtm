@@ -332,7 +332,7 @@ async function init(): Promise<void> {
   render();
   showStorageArea(await getStorageArea());
 
-  const scheduleRefresh = debounce(() => void refreshTabs(), 200);
+  const scheduleRefresh = debounce(() => void refreshTabs(), 200, 2000);
   chrome.tabs.onCreated.addListener(scheduleRefresh);
   chrome.tabs.onUpdated.addListener(scheduleRefresh);
   chrome.tabs.onRemoved.addListener(scheduleRefresh);

@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "e2e": "playwright test",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "stress": "node scripts/stress.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
