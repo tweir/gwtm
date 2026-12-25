@@ -10,5 +10,10 @@ These pages record the reasoning and detail behind it.
 | [configuration.md](configuration.md) | Categories and patterns in detail: regex semantics, site grouping rules, the import/export JSON format, and how settings are stored |
 | [testing.md](testing.md) | The unit and end-to-end test suites, what they cover, what they do not, and how to run them |
 | [backlog.md](backlog.md) | Known limitations, and ideas that were considered but not built |
+| [publishing.md](publishing.md) | Submitting to the Microsoft Edge Add-ons store and shipping updates |
+| [store-listing.md](store-listing.md) | The text and images for the store listing, field by field |
+
+The privacy policy is [PRIVACY.md](../PRIVACY.md) at the top of the repository, because the store listing links
+to it.
 
 Written 2026-12-24, describing version 0.1.0.

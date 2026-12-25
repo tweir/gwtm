@@ -92,11 +92,7 @@ let t0;
 for (let i = 0; i < 3; i++) {
   t0 = Date.now();
   await manager.goto(browser.url('manager.html'));
-  await manager.waitForSelector('.tab-row').catch(async (e) => {
-    console.log('  [diagnostic]', await manager.evaluate(() => ({ summary: document.getElementById('summary')?.textContent, cats: document.querySelectorAll('.cat').length, rows: document.querySelectorAll('.row').length, empty: document.getElementById('empty')?.textContent, hidden: document.getElementById('empty')?.hidden })));
-    console.log('  [diagnostic] tabs seen by worker:', await worker.evaluate(async () => (await chrome.tabs.query({})).length).catch((x) => x.message));
-    throw e;
-  });
+  await manager.waitForSelector('.tab-row');
   await nextFrame(manager);
   loads.push(Date.now() - t0);
 }

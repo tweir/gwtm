@@ -48,6 +48,8 @@ configuration ever outgrows the sync quota it is kept on the device instead, and
 - The manager does not list its own tab; the badge counts every tab, so it reads one higher than the manager's total.
 - InPrivate tabs appear only if you enable *Allow in InPrivate* for the extension.
 - Favicons are loaded from the address each tab reports, so the manager page may fetch them from the sites.
+- Closing hundreds of tabs at once takes the browser a few seconds. The tree updates immediately and Undo is
+  offered when the browser has finished.
 
 ## Install (unpacked)
 
@@ -68,6 +70,10 @@ After changing code, run `npm run build` again and press **Reload** on the exten
 | `npm test` | Unit tests (Vitest) for matching, site grouping, tree building and config validation |
 | `npm run e2e` | End-to-end test: loads `dist/` into Chromium and drives the real pages (needs `npm run build` and, once, `npx playwright install chromium`). Set `E2E_CHANNEL=msedge` to run it in the installed Edge instead. |
 | `npm run icons` | Regenerate `public/icons/*.png` |
+| `npm run stress` | Time the pages with 1,200 sleeping tabs (`npm run stress -- 3000` for another count) |
+| `npm run package` | Build and write `release/gw-tab-manager-<version>.zip` for the store |
+| `npm run store-assets` | Regenerate the store listing images in `store/` |
+| `npm run check-listing` | Check the store listing text against the store's limits |
 
 ```
 manager.html, popup.html, options.html   page entry points
@@ -79,10 +85,13 @@ src/options/                             settings: categories, patterns, tester,
 src/popup/                               toolbar popup
 tests/                                   unit tests
 e2e/                                     browser test
+scripts/                                 icons, store images, stress test, store package
+store/                                   generated images for the store listing
 ```
 
 Permissions: `tabs` (read tab titles/URLs, close and focus tabs) and `storage` (save categories). No host
-permissions and no content scripts — the extension never reads or changes page content.
+permissions and no content scripts — the extension never reads or changes page content. See the
+[privacy policy](PRIVACY.md).
 
 ## Documentation
 
@@ -93,6 +102,8 @@ More detail lives in [`docs/`](docs/README.md):
 - [Configuration reference](docs/configuration.md) – pattern syntax, site grouping, JSON format, storage
 - [Testing](docs/testing.md) – what the test suites cover and how to run them
 - [Limitations and ideas](docs/backlog.md)
+- [Publishing](docs/publishing.md) and the [store listing](docs/store-listing.md) – submitting to Microsoft Edge
+  Add-ons
 
 ## License
 

@@ -13,6 +13,7 @@
     "icons": "node scripts/make-icons.mjs",
     "stress": "node scripts/stress.mjs",
     "store-assets": "node scripts/make-store-assets.mjs",
+    "check-listing": "node scripts/check-listing.mjs",
     "package": "npm run build && node scripts/package.mjs"
   },
   "devDependencies": {
