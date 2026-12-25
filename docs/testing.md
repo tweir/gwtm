@@ -56,7 +56,8 @@ inside the project instead by setting `PLAYWRIGHT_BROWSERS_PATH=0` for both the 
 use `E2E_CHANNEL=msedge`.
 
 To run the suite against another copy of the extension, such as the unzipped store package, set
-`E2E_EXTENSION_DIR` to that folder.
+`E2E_EXTENSION_DIR` to that folder. CI does this: it unzips the package it has just built and tests that copy,
+which is the one a push to `main` then releases ([publishing.md](publishing.md#github-releases)).
 
 ## Stress test
 
@@ -110,7 +111,9 @@ in the relevant area.
 - The "Closing…" message shown for large closes (the stress test reads it, the e2e suite does not)
 - The store images in `store/`: `npm run store-assets` checks their pixel sizes, but look at them after changing
   the interface
-- The GitHub Actions workflows, until they have run once on GitHub
+- The release job of the GitHub Actions workflow, until it has run once on `main`. The test job has run on
+  GitHub; the build-number step of `npm run package` and running the e2e suite against the unzipped package were
+  checked locally
 
 ## Manual check in Edge
 

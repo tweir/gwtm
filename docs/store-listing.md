@@ -8,7 +8,8 @@ browsers, which the store's policies do not allow in a listing.
 
 ## Package
 
-Upload `release/gw-tab-manager-<version>.zip`, produced by `npm run package`.
+Upload `release/gw-tab-manager-<version>.zip`, produced by `npm run package`, or the zip attached to a
+[GitHub release](publishing.md#github-releases).
 
 ## Availability
 

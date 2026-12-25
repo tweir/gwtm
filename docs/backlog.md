@@ -34,5 +34,5 @@ Not raised, but natural next steps:
 - Matching on tab title as well as URL.
 - A "reset to starter categories" button.
 - Drawing the count into the icon itself for larger digits than the badge allows.
-- Uploading to the store from the release workflow, using the Partner Center publish API. It needs API
+- Uploading to the store from the CI workflow's release job, using the Partner Center publish API. It needs API
   credentials stored as repository secrets; today the zip is uploaded by hand ([publishing.md](publishing.md)).

@@ -1,3 +1,7 @@
+# Tests every pull request and every push to main. A push to main - in
+# practice, a merged pull request - also publishes the package it tested as a
+# GitHub release, v<version>.<run number>. Uploading a zip to Microsoft Edge
+# Add-ons is done by hand: see docs/publishing.md.
 name: CI
 
 on:
@@ -8,14 +12,18 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request replaces the run before it. Runs on main each
+# get a group of their own, so none is cancelled and every merge is released.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.package.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -24,6 +32,9 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Type-check, build and package
+        id: package
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
         run: npm run package
       - name: Unit tests
         run: npm test
@@ -31,7 +42,11 @@ jobs:
         run: npm run check-listing
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: End-to-end tests
+      - name: Unzip the package
+        run: unzip -q release/*.zip -d release/unzipped
+      - name: End-to-end tests, against the package
+        env:
+          E2E_EXTENSION_DIR: release/unzipped
         run: npm run e2e
       - name: Keep test output on failure
         if: failure()
@@ -41,3 +56,40 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Hand the package to the release job
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: release/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: GitHub release
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.test.outputs.version }}
+        run: |
+          if [ -z "$VERSION" ]; then
+            echo "::error::The package step did not report a version"
+            exit 1
+          fi
+          # Re-running a finished run keeps its run number, and so its version.
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "::notice::Release v$VERSION already exists, nothing to do"
+            exit 0
+          fi
+          gh release create "v$VERSION" ./*.zip --target "$GITHUB_SHA" --generate-notes --title "GW Tab Manager $VERSION"

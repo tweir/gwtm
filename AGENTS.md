@@ -92,7 +92,12 @@ tracking a count.
 `build.rolldownOptions`.
 
 **The version is written twice.** `version` in `package.json` and in `public/manifest.json` must match;
-`npm run package` refuses to build the zip otherwise.
+`npm run package` refuses to build the zip otherwise. Keep it to three parts: CI appends its run number as a
+fourth (`BUILD_NUMBER`), in the zip only.
+
+**Every push to `main` is released.** The `release` job in `.github/workflows/ci.yml` tags the commit
+`v<version>.<run number>` and publishes the zip that the `test` job built and tested. See
+[docs/publishing.md](docs/publishing.md#github-releases).
 
 **Text the store shows must not name other browsers.** That covers `public/_locales/`, `PRIVACY.md` and the
 marked blocks in `docs/store-listing.md`; `npm run check-listing` enforces it. The extension's name, description
@@ -111,7 +116,8 @@ rather than casting.
 - Changing the storage layout or export format in a way that old saved configs or exported files cannot load.
 - Anything that changes what the extension reads, stores or sends. `PRIVACY.md` and the store's privacy answers
   describe the current behaviour and would have to change with it.
-- Pushing a `v*` tag. It triggers the release workflow.
+- Pushing to `main`, or pushing a `v*` tag. A push to `main` publishes a GitHub release; release tags are
+  created by that workflow and never by hand.
 
 ## Tests
 

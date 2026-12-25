@@ -64,8 +64,8 @@ Vite builds four entries: the three HTML pages and `src/background.ts`. Entry fi
 The service worker is declared as an ES module so it can import those chunks. Output is not minified, which keeps
 the loaded extension readable in DevTools.
 
-`dist/` is the folder that gets loaded into Edge. `npm run package` zips it for the store; see
-[publishing.md](publishing.md).
+`dist/` is the folder that gets loaded into Edge. `npm run package` zips it for the store, and every push to
+`main` publishes that zip as a GitHub release; see [publishing.md](publishing.md).
 
 ## Background service worker
 
